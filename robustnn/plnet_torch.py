@@ -101,7 +101,7 @@ class PLNet(nn.Module):
         explicit_params = Params(
             bilip_layer=self.bln.direct_to_explicit(),
             f_function=f_function,
-            c=self.bias if self.use_bias else 0.,
+            c=self.bias.numpy(force=True) if self.use_bias else 0.,
             optimal_point=optimal_point,
             lipmin=lipmin,
             lipmax=lipmax,
