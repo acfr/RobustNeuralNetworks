@@ -78,6 +78,15 @@ def _primary(network, inputs):
     return inputs["x"] if network in STATIC else inputs["u"]
 
 
+def _random_target(shape, seed):
+    return np.random.default_rng(seed).standard_normal(shape).astype(np.float32)
+
+
+# Davis-Yin settings for the monlipnet/bilipnet inverse: the library's default
+# (bound-adaptive) step size and relaxation, with more iterations than its default.
+_INVERSE_SOLVER = {"alpha": None, "iterations": 500, "Lambda": 1.0}
+
+
 class Net:
     """A built model plus its parameters, with a backend-independent interface."""
 
@@ -89,18 +98,35 @@ class Net:
     def forward(self, inputs):
         raise NotImplementedError
 
-    def explicit(self, inputs):
-        """Outputs via `direct_to_explicit`, or None if there is no such path."""
+    def explicit(self, inputs, **kw):
+        """Outputs via `direct_to_explicit`, or None if there is no such path.
+
+        `kw` is passed on to `direct_to_explicit` (e.g. `x_optimal` for plnet)."""
         raise NotImplementedError
 
-    def invert(self, inputs, outputs, noncausal=False):
+    def invert(self, inputs, outputs, noncausal=False, **solver):
         """Recover the model inputs from `outputs`, in the layout of `inputs`.
 
         `noncausal` (ren_composition only) uses the saved dynamic-orthogonal
-        states in `outputs["carry"]` to recover the true input."""
+        states in `outputs["carry"]` to recover the true input. `solver`
+        (monlipnet/bilipnet only) overrides the Davis-Yin solver settings
+        `alpha`, `iterations` and `Lambda` (applied to every layer)."""
         raise NotImplementedError
 
     def bounds(self):
+        raise NotImplementedError
+
+    def distortion(self):
+        """The distortion `tau` reported by `get_bounds` (monotone/bi-Lipschitz)."""
+        raise NotImplementedError
+
+    def input_grad(self, inputs):
+        """Gradient of `sum(y)` with respect to the inputs `x` (static networks)."""
+        raise NotImplementedError
+
+    def train(self, inputs, steps=5, lr=0.05, seed=0):
+        """Take `steps` plain gradient-descent steps on all trainable parameters
+        (MSE to a random target), updating the model in place."""
         raise NotImplementedError
 
     def grads_finite(self, inputs):
@@ -187,7 +213,7 @@ def _jax_carry(c):
 
 
 class JaxNet(Net):
-    def _call(self, params, inputs, explicit=False):
+    def _call(self, params, inputs, explicit=False, d2e_kw=None):
         """Run the model; returns (nested) jax arrays."""
         import jax.numpy as jnp
 
@@ -195,7 +221,8 @@ class JaxNet(Net):
         if n in STATIC:
             x = jnp.asarray(inputs["x"])
             if explicit:
-                return {"y": m.explicit_call(params, x, m.direct_to_explicit(params))}
+                kw = {k: jnp.asarray(v) for k, v in (d2e_kw or {}).items()}
+                return {"y": m.explicit_call(params, x, m.direct_to_explicit(params, **kw))}
             return {"y": m.apply(params, x)}
 
         if n == "ren_composition":
@@ -230,8 +257,30 @@ class JaxNet(Net):
     def forward(self, inputs):
         return self._numpy(self._call(self.params, inputs))
 
-    def explicit(self, inputs):
-        return self._numpy(self._call(self.params, inputs, explicit=True))
+    def explicit(self, inputs, **kw):
+        return self._numpy(self._call(self.params, inputs, explicit=True, d2e_kw=kw))
+
+    def input_grad(self, inputs):
+        import jax
+        import jax.numpy as jnp
+
+        def total(x):
+            return jnp.sum(self.model.apply(self.params, x))
+
+        return np.asarray(jax.grad(total)(jnp.asarray(inputs["x"])))
+
+    def train(self, inputs, steps=5, lr=0.05, seed=0):
+        import jax
+        import jax.numpy as jnp
+
+        target = _random_target(self.forward(inputs)["y"].shape, seed)
+
+        def loss(p):
+            return jnp.mean((self._call(p, inputs)["y"] - target) ** 2)
+
+        for _ in range(steps):
+            g = jax.grad(loss)(self.params)
+            self.params = jax.tree.map(lambda p, d: p - lr * d, self.params, g)
 
     def check_jit(self, inputs):
         import jax
@@ -254,6 +303,9 @@ class JaxNet(Net):
     def bounds(self):
         return tuple(float(b) for b in self.model.get_bounds(self.params)[:2])
 
+    def distortion(self):
+        return float(self.model.get_bounds(self.params)[2])
+
     def dyn_in_output(self, inputs):
         e = self.model.direct_to_explicit_inverse(self.params).dyn_in
         carry, u = inputs["carry"]["dyn_in"], inputs["u"]
@@ -267,21 +319,23 @@ class JaxNet(Net):
             return np.asarray(e.R)
         return np.asarray(jnp.block([[e.A, e.B], [e.C, e.D]]))  # dyn_unitary
 
-    def invert(self, inputs, outputs, noncausal=False):
+    def invert(self, inputs, outputs, noncausal=False, **solver):
         import jax.numpy as jnp
         import flax.linen as nn
 
         n, m, p, c = self.network, self.model, self.params, self.config
+        s = _INVERSE_SOLVER | solver
         y = jnp.asarray(outputs["y"])
         if n == "unitary":
             e = m.direct_to_explicit(p)
             return {"x": np.asarray(m.inverse_call(p, y, e))}
         if n == "monlipnet":
-            e = m.direct_to_explicit_inverse(p, alpha=0.1, iterations=500)
+            e = m.direct_to_explicit_inverse(p, **s)
             return {"x": np.asarray(m.inverse_call(p, y, e))}
         if n == "bilipnet":
-            d = c["depth"]
-            e = m.direct_to_explicit_inverse(p, [0.1] * d, [nn.relu] * d, [500] * d, [1.0] * d)
+            d = c.get("depth", 2)
+            e = m.direct_to_explicit_inverse(p, [s["alpha"]] * d, [nn.relu] * d,
+                                             [s["iterations"]] * d, [s["Lambda"]] * d)
             return {"x": np.asarray(m.inverse_call(p, y, e))}
         if n == "dyn_unitary":
             x_rec, u_rec = m.inverse_call(
@@ -441,14 +495,22 @@ class TorchNet(Net):
                 res[k] = _n(v)
         return res
 
-    def explicit(self, inputs):
+    def explicit(self, inputs, **kw):
         import torch
 
-        n, m = self.network, self.model
+        n, m, c = self.network, self.model, self.config
+        x = np.asarray(inputs["x"]) if n in STATIC else None
         with torch.no_grad():
-            if n in ("unitary", "monlipnet", "bilipnet", "plnet"):
-                y = m.explicit_call(np.asarray(inputs["x"]), m.direct_to_explicit())
-                return {"y": np.asarray(y)}
+            # The PyTorch explicit path runs in numpy and takes a numpy activation.
+            if n == "unitary":
+                return {"y": np.asarray(m.explicit_call(x, m.direct_to_explicit()))}
+            if n in ("monlipnet", "bilipnet"):
+                act = _NP_ACT[c.get("act_fn", "relu")]
+                return {"y": np.asarray(m.explicit_call(x, m.direct_to_explicit(), act))}
+            if n == "plnet":
+                act = _NP_ACT[c["BiLipBlock"].get("act_fn", "relu")]
+                e = m.direct_to_explicit(act_mon=act, **kw)
+                return {"y": np.asarray(m.explicit_call(x, e))}
             if n == "bilipschitz_ren":
                 xn, y = m.explicit_call(
                     _t(inputs["state"]), _t(inputs["u"]), m.direct_to_explicit())
@@ -467,6 +529,25 @@ class TorchNet(Net):
     def bounds(self):
         return tuple(float(b) for b in self.model.get_bounds()[:2])
 
+    def distortion(self):
+        return float(self.model.get_bounds()[2])
+
+    def input_grad(self, inputs):
+        x = _t(inputs["x"]).requires_grad_(True)
+        self.model(x).sum().backward()
+        return _n(x.grad)
+
+    def train(self, inputs, steps=5, lr=0.05, seed=0):
+        import torch
+
+        target = _t(_random_target(self.forward(inputs)["y"].shape, seed))
+        opt = torch.optim.SGD(self.model.parameters(), lr=lr)
+        self.model.train()
+        for _ in range(steps):
+            opt.zero_grad()
+            ((self._forward_raw(inputs)["y"] - target) ** 2).mean().backward()
+            opt.step()
+
     def dyn_in_output(self, inputs):
         import torch
 
@@ -482,21 +563,22 @@ class TorchNet(Net):
         A, B, C, D = self.model._blocks()  # dyn_unitary
         return torch.cat([torch.cat([A, B], 1), torch.cat([C, D], 1)], 0).detach().numpy()
 
-    def invert(self, inputs, outputs, noncausal=False):
+    def invert(self, inputs, outputs, noncausal=False, **solver):
         import torch
 
         n, m, c = self.network, self.model, self.config
+        s = _INVERSE_SOLVER | solver
         with torch.no_grad():
             y = _t(outputs["y"])
             if n == "unitary":
                 return {"x": np.asarray(m.inverse(y))}
             if n == "monlipnet":
-                return {"x": np.asarray(m.inverse(outputs["y"], alpha=0.1, iterations=500))}
+                return {"x": np.asarray(m.inverse(outputs["y"], **s))}
             if n == "bilipnet":
-                d = c["depth"]
-                x = m.inverse(outputs["y"], alphas=[0.1] * d,
+                d = c.get("depth", 2)
+                x = m.inverse(outputs["y"], alphas=[s["alpha"]] * d,
                               inverse_activation_fns=[lambda v: np.maximum(0, v)] * d,
-                              iterations=[500] * d, Lambdas=[1.0] * d)
+                              iterations=[s["iterations"]] * d, Lambdas=[s["Lambda"]] * d)
                 return {"x": np.asarray(x)}
             if n == "dyn_unitary":
                 x_rec, u_rec = m.inverse(_t(outputs["next_state"]), y)
@@ -516,6 +598,8 @@ class TorchNet(Net):
 
 _MODULE_ACT = None
 _FN_ACT = None
+_NP_ACT = {"relu": lambda v: np.maximum(0, v), "tanh": np.tanh,
+           "sigmoid": lambda v: 1 / (1 + np.exp(-v)), "identity": lambda v: v}
 
 
 def _torch_acts():
@@ -592,6 +676,9 @@ def _unitary_sd(p, prefix=""):
 
 def _monlip_sd(p, prefix=""):
     sd = {f"{prefix}Fq": p["Fq"].T, f"{prefix}fq": p["fq"], f"{prefix}by": p["by"]}
+    for name in ("logmu", "lognu"):     # trainable bounds, same layout in both
+        if name in p:
+            sd[f"{prefix}{name}"] = p[name]
     for k in range(sum(1 for name in p if name.startswith("Fab"))):
         sd[f"{prefix}Fr.{k}"] = p[f"Fab{k}"].T
         sd[f"{prefix}fr.{k}"] = p[f"fab{k}"]

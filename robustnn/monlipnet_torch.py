@@ -11,7 +11,6 @@ Author: Dechuan Liu (Aug 2024)
 import torch
 import math 
 import torch.nn as nn
-import torch.nn.functional as F
 from typing import Sequence
 import numpy as np 
 from robustnn.solvers import DavisYinSplit
@@ -28,18 +27,23 @@ class MonLipNet(nn.Module):
                  is_nu_fixed: bool = False,
                  is_tau_fixed: bool = False,
                  act: nn.Module = nn.ReLU()):
-        """
-        Monotone Lipschitz layer as described in the paper (Same as jax version).
-        arguments:
-            features: input and output feature size (same)
-            unit_features: list of hidden unit sizes for each monotone layer
-            mu: lower Lipschitz bound (if None, will be computed)
-            nu: upper Lipschitz bound (if None, will be computed)
-            tau: Lipschitz constant (if None, will be computed)
-            is_mu_fixed: whether mu is fixed during training
-            is_nu_fixed: whether nu is fixed during training
-            is_tau_fixed: whether tau is fixed during training
-            act: activation function in torch (default ReLU)
+        """Monotone Lipschitz layer as described in the paper (same as the JAX version).
+
+        Args:
+            features (int): input and output feature size (the same).
+            unit_features (Sequence[int]): hidden unit sizes for each monotone layer.
+            mu (float): lower Lipschitz bound (default: None, computed from `nu` and
+                `tau`).
+            nu (float): upper Lipschitz bound (default: None, computed from `mu` and
+                `tau`).
+            tau (float): distortion `nu / mu` (default: None, computed from `mu` and
+                `nu`). At least two of `mu`, `nu` and `tau` must be given.
+            is_mu_fixed (bool): whether mu is fixed during training (default: False).
+            is_nu_fixed (bool): whether nu is fixed during training (default: False).
+            is_tau_fixed (bool): whether tau is fixed during training (default: False).
+                Two fixed bounds determine the third; the remaining bounds are
+                learned in log-space (parameters `logmu` / `lognu`).
+            act (nn.Module): activation function (default: nn.ReLU()).
         """
         super().__init__()
         self.is_mu_fixed = is_mu_fixed
@@ -58,15 +62,26 @@ class MonLipNet(nn.Module):
         }
         mu, nu, tau = calc_map[known]()
 
-        # Register parameters or buffers based on is_*_fixed flags
-        for name, value, is_fixed in [('mu', mu, is_mu_fixed),
-                                       ('nu', nu, is_nu_fixed),
-                                       ('tau', tau, is_tau_fixed)]:
-            tensor = torch.tensor(value, dtype=torch.float32)
-            if is_fixed:
-                self.register_buffer(name, tensor)
+        # Two fixed bounds determine the third (as in the JAX version), so a bound
+        # is trainable only if it is neither fixed nor derived from a fixed pair.
+        # `tau` is always either fixed or computed as nu / mu.
+        if is_tau_fixed and not is_nu_fixed:
+            nu = tau * mu
+        elif is_tau_fixed and not is_mu_fixed:
+            mu = nu / tau
+        self._learn_mu = not is_mu_fixed and not (is_nu_fixed and is_tau_fixed)
+        self._learn_nu = not is_nu_fixed and not is_tau_fixed
+
+        # Trainable bounds are learned in log-space (`logmu`, `lognu`, as in JAX)
+        # so they stay positive; the other bounds are buffers.
+        for name, value, learn in [("mu", mu, self._learn_mu),
+                                   ("nu", nu, self._learn_nu),
+                                   ("tau", tau, False)]:
+            if learn:
+                log_value = torch.log(torch.tensor([value], dtype=torch.float32))
+                setattr(self, "log" + name, nn.Parameter(log_value))
             else:
-                setattr(self, name, nn.Parameter(tensor))
+                self.register_buffer(name, torch.tensor(value, dtype=torch.float32))
 
         self.units = unit_features
         self.Fq = nn.Parameter(torch.empty(sum(self.units), features))
@@ -89,19 +104,31 @@ class MonLipNet(nn.Module):
         self.fr = nn.ParameterList(fr)
         self.bs = nn.ParameterList(b)
         # cached weights
-        self.Q = None 
-        self.R = None 
+        self.Q = None
+        self.R = None
         self.act = act
 
+    def _mu_nu(self):
+        """Current (mu, nu). A fixed `tau` ties the non-fixed bound to the other."""
+        mu = torch.exp(self.logmu[0]) if self._learn_mu else self.mu
+        nu = torch.exp(self.lognu[0]) if self._learn_nu else self.nu
+        if self.is_tau_fixed and not self.is_nu_fixed:
+            nu = self.tau * mu
+        elif self.is_tau_fixed and not self.is_mu_fixed:
+            mu = nu / self.tau
+        return mu, nu
+
     def forward(self, x):
-        '''
-        Forward pass of the MonLip layer.
-        arguments:
-            x: (batch_size, features) in torch tensor
-        return: 
-            (batch_size, features) in torch tensor
-        '''
-        sqrt_gam = torch.sqrt(self.nu - self.mu)
+        """Forward pass of the MonLip layer.
+
+        Args:
+            x (torch.Tensor): inputs, shape (batch_size, features).
+
+        Returns:
+            torch.Tensor: outputs, shape (batch_size, features).
+        """
+        mu, nu = self._mu_nu()
+        sqrt_gam = torch.sqrt(nu - mu)
         sqrt_2 = math.sqrt(2.)
         if self.training:
             self.Q, self.R = None, None 
@@ -129,13 +156,12 @@ class MonLipNet(nn.Module):
         yh.append(hk_1)
 
         yh = torch.cat(yh, dim=-1)
-        y = 0.5 * ((self.mu + self.nu) * x + sqrt_gam * yh @ Q) + self.by 
+        y = 0.5 * ((mu + nu) * x + sqrt_gam * yh @ Q) + self.by
         return y
-    
+
     def get_bounds(self):
         """Get the current bounds."""
-        mu = self.mu.item()
-        nu = self.nu.item()
+        mu, nu = (b.item() for b in self._mu_nu())
 
         if self.is_tau_fixed:
             tau = self.tau.item()
@@ -144,12 +170,13 @@ class MonLipNet(nn.Module):
         return mu, nu, tau
     
     def direct_to_explicit(self):
+        """Get explicit parameters for the MonLip layer.
+
+        Returns:
+            Params: explicit parameters (numpy arrays).
         """
-        Get explicit parameters for the MonLip layer.
-        returns:
-            Params: Params containing the explicit parameters. 
-        """
-        gam = self.nu-self.mu
+        mu, nu = self._mu_nu()
+        gam = nu - mu
         by = self.by
         bs = self.bs
         bh = torch.cat([b for b in bs], dim=0)
@@ -192,9 +219,9 @@ class MonLipNet(nn.Module):
         S = torch.cat(S, axis=0).numpy(force=True)
 
         return Params(
-            mu=self.mu.numpy(force=True),
-            nu=self.nu.numpy(force=True),
-            gam=self.nu.numpy(force=True) - self.mu.numpy(force=True),
+            mu=mu.numpy(force=True),
+            nu=nu.numpy(force=True),
+            gam=gam.numpy(force=True),
             units=self.units,
             V=V,
             S=S,
@@ -210,14 +237,16 @@ class MonLipNet(nn.Module):
 
     def explicit_call(self, x: np.array, explicit: Params, 
                          act = lambda x: np.maximum(0, x)) -> np.array:
-        """
-        Apply the explicit parameters to the input tensor.
-        arguments:
-            x: (batch_size, features) in numpy array
-            explicit: Params containing the explicit parameters (in numpy array)
-            act: activation function for the monotone layers (need to be numpy version!)
-        return: 
-            (batch_size, features) in numpy array 
+        """Apply the explicit parameters to the input.
+
+        Args:
+            x (np.array): inputs, shape (batch_size, features).
+            explicit (Params): explicit parameters from `direct_to_explicit`.
+            act (callable): activation function for the monotone layers, as a numpy
+                function (default: ReLU).
+
+        Returns:
+            np.array: outputs, shape (batch_size, features).
         """
         # building equation 8 in paper [https://arxiv.org/html/2402.01344v2]
         # y = mu * x + by + sum(sqrt(g/2) * zk @ STk.T)
@@ -234,14 +263,18 @@ class MonLipNet(nn.Module):
                 inverse_activation_fn: callable = lambda x: np.maximum(0, x),
                 iterations: int = 200,
                 Lambda: float = 1.0):
-        """
-        Inverse of the MonLip layer using Davis-Yin splitting method.
-        arguments:
-            y: (batch_size, features) in numpy array
-            alpha: alpha value for the solver
-            inverse_activation_fn: inverse activation function (need to be numpy version!)
-            iterations: number of iterations for the solver
-            Lambda: step size for the solver
+        """Inverse of the MonLip layer using the Davis-Yin splitting method.
+
+        Args:
+            y (np.array): outputs to invert, shape (batch_size, features).
+            alpha (float): alpha value for the solver (default: 1.0).
+            inverse_activation_fn (callable): inverse activation function, as a numpy
+                function (default: ReLU).
+            iterations (int): number of solver iterations (default: 200).
+            Lambda (float): step size for the solver (default: 1.0).
+
+        Returns:
+            np.array: the recovered inputs, shape (batch_size, features).
         """
         
         mon_params = self.direct_to_explicit()

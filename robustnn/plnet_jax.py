@@ -13,10 +13,9 @@ Author: Dechuan Liu (May 2024)
 import jax.numpy as jnp
 from flax import linen as nn 
 from flax.struct import dataclass
-from robustnn.utils import cayley
-from flax.typing import Array, PrecisionLike
-from typing import Any, Sequence, Callable
-from robustnn.bilipnet_jax import BiLipNet, ExplicitBiLipParams, DirectBiLipParams
+from flax.typing import Array
+from typing import Callable
+from robustnn.bilipnet_jax import ExplicitBiLipParams, DirectBiLipParams
 
 @dataclass
 class DirectPLParams:
@@ -50,29 +49,36 @@ class ExplicitPLParams:
 
 
 class PLNet(nn.Module):
-    """"
-    PLNet is a neural network architecture that based on bilipnet.
-    It takes the quadratic potential of the output of the bilipnet.
-    This is useful for applications where we want to learn a potential function
-    that is Lipschitz continuous and has a known/unkown minimum.
+    """PLNet: the quadratic potential of the output of a BiLipNet.
+
+    PLNet is a neural network architecture based on BiLipNet. It takes the
+    quadratic potential of the output of the BiLipNet. This is useful for
+    applications where we want to learn a potential function that is Lipschitz
+    continuous and has a known/unknown minimum.
     The minimum can be provided initially, and the model will learn to
-    approximate the potential function around that minimum. Also, the minimum 
-    might be changed during runtime, and the model will adapt to that. 
+    approximate the potential function around that minimum. Also, the minimum
+    might be changed during runtime, and the model will adapt to that.
     Moreover, it works if there is no minimum given.
+
     Example usage::
-    
-        >>> layer = PLNet(input_size=4, units=[4, 4])
-        >>> x = jnp.ones((1, 4))
-        >>> params = layer.init(jax.random.key(0), x)
-        >>> y = layer.apply(params, x)
+
+        >>> import jax, jax.numpy as jnp
+        >>> from robustnn.bilipnet_jax import BiLipNet
+        >>> from robustnn.plnet_jax import PLNet
+
+        >>> bilip = BiLipNet(input_size=4, units=[4], mu=0.5, nu=4.0)
+        >>> model = PLNet(BiLipBlock=bilip)
+        >>> x = jnp.ones((3, 4))
+        >>> params = model.init(jax.random.key(0), x)
+        >>> y = model.apply(params, x)  # shape (3,), always >= 0
 
     Attributes:
-        BiLipBlock: the base BiLipNet block (g)
+        BiLipBlock: the base BiLipNet block (g).
         add_constant: Whether to add a learnable constant term to the quadratic (default: False).
         optimal_point: The known minimum/equilibrium point (default: None). This can be directly
-            set to a value if known. We can encode this in the model and guarantee that 
-            the minimum of PLNet is always at this point. 
-        c: the constant value added (default is 0.0)
+            set to a value if known. We can encode this in the model and guarantee that
+            the minimum of PLNet is always at this point.
+        c: the constant value added (default: 0.0).
     """
     BiLipBlock: nn.Module
     add_constant: bool = False
@@ -144,9 +150,10 @@ class PLNet(nn.Module):
 
         Args:
             x: Input tensor.
-            explicit: Explicit parameters for the BiLipNet layer.
-            x_optimal: The optimal point for the quadratic potential. 
-                        (None if no update on optimal point)
+            explicit: Explicit parameters for the PLNet layer (see `direct_to_explicit`).
+
+        Returns:
+            y: Output tensor (the quadratic potential), shape (batches,).
         """
         # Get the bilipnet output
         f = explicit.f_function(x, explicit.bilip_layer)

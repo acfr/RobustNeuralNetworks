@@ -38,7 +38,7 @@ cuda13 = [
 ]
 
 # Everything needed to run the demos in `examples/` (including the Colab
-# notebooks) and the scripts in `test/`, but not needed to use `robustnn`.
+# notebooks), but not needed to use `robustnn`.
 examples = [
     "optax>=0.2.8",
     "pandas>=3.0.6",

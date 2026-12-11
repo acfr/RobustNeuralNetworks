@@ -25,20 +25,27 @@ class BiLipNet(nn.Module):
                  is_nu_fixed: bool = False,
                  is_tau_fixed: bool = False,
                  depth: int = 1,
-                 act: nn.Module = nn.ReLU()):
-        """
-        BiLipNet as described in the paper (Same as jax version).
-        arguments:
-            features: input and output feature size (same) 
-            unit_features: list of hidden unit sizes for each monotone layer
-            mu: lower Lipschitz bound (if None, will be computed)
-            nu: upper Lipschitz bound (if None, will be computed)
-            tau: Lipschitz constant (if None, will be computed)
-            is_mu_fixed: whether mu is fixed during training
-            is_nu_fixed: whether nu is fixed during training
-            is_tau_fixed: whether tau is fixed during training
-            depth: number of MonLip layers (and unitary layers = depth + 1)
-            act: activation function in torch (default ReLU)
+                 act: nn.Module = nn.ReLU(),
+                 use_bias: bool = True):
+        """BiLipNet as described in the paper (same as the JAX version).
+
+        Args:
+            features (int): input and output feature size (the same).
+            unit_features (Sequence[int]): hidden unit sizes for each monotone layer.
+            mu (float): lower Lipschitz bound (default: None, computed from `nu` and
+                `tau`).
+            nu (float): upper Lipschitz bound (default: None, computed from `mu` and
+                `tau`).
+            tau (float): distortion `nu / mu` (default: None, computed from `mu` and
+                `nu`). At least two of `mu`, `nu` and `tau` must be given.
+            is_mu_fixed (bool): whether mu is fixed during training (default: False).
+            is_nu_fixed (bool): whether nu is fixed during training (default: False).
+            is_tau_fixed (bool): whether tau is fixed during training (default: False).
+            depth (int): number of MonLip layers; there are `depth + 1` unitary layers
+                (default: 1).
+            act (nn.Module): activation function (default: nn.ReLU()).
+            use_bias (bool): whether the unitary layers have a learnable bias
+                (default: True).
         """
         super().__init__()
         self.depth = depth
@@ -62,19 +69,20 @@ class BiLipNet(nn.Module):
         nu = nu ** (1./depth)
         tau = tau ** (1./depth) if is_tau_fixed else nu / mu
 
-        olayer = [Unitary(features, features) for _ in range(depth+1)]
+        olayer = [Unitary(features, features, bias=use_bias) for _ in range(depth+1)]
         self.orth_layers = nn.Sequential(*olayer)
         mlayer = [MonLipNet(features, unit_features, mu, nu, tau,
                               is_mu_fixed, is_nu_fixed, is_tau_fixed, act) for _ in range(depth)]
         self.mon_layers = nn.Sequential(*mlayer)
 
     def forward(self, x):
-        """
-        Forward pass of the BiLipNet.
-        arguments:
-            x: (batch_size, features) in torch tensor
-        return: 
-            (batch_size, features) in torch tensor
+        """Forward pass of the BiLipNet.
+
+        Args:
+            x (torch.Tensor): inputs, shape (batch_size, features).
+
+        Returns:
+            torch.Tensor: outputs, shape (batch_size, features).
         """
         for k in range(self.depth):
             x = self.orth_layers[k](x)
@@ -83,11 +91,12 @@ class BiLipNet(nn.Module):
         return x 
     
     def direct_to_explicit(self) -> Params:
+        """Convert direct params to explicit params.
+
+        Returns:
+            Params: explicit parameters of the MonLip and unitary layers (numpy
+                arrays), plus the bounds `lipmin`, `lipmax` and `distortion`.
         """
-        Convert direct params to explicit params.
-        return: 
-            Params object containing explicit parameters of 
-                Monlip layer and unitary/orthogonal layer (in numpy array)"""
         monlip_explict_layers = [
             layer.direct_to_explicit() for layer in self.mon_layers
         ]
@@ -105,12 +114,15 @@ class BiLipNet(nn.Module):
     
     def explicit_call(self, x: np.array, explicit: Params, act_mon = lambda x: np.maximum(0, x)) -> np.array:
         """Call method for the BiLipNet layer using explicit parameters.
-        arguments:
-            x (np.array): Input array of shape (batch_size, input_dim).
+
+        Args:
+            x (np.array): Input array of shape (batch_size, features).
             explicit (Params): Params object containing explicit parameters.
-            act_mon (callable): Activation function for the MonLip layers. (need to be numpy version!)
-        return: 
-            (np.array): Output numpy array of shape (batch_size, input_dim).
+            act_mon (callable): Activation function for the MonLip layers, as a numpy
+                function (default: ReLU).
+
+        Returns:
+            np.array: Output array of shape (batch_size, features).
         """
         for k in range(self.depth):
             x = self.orth_layers[k].explicit_call( x, explicit.unitary_layers[k])
@@ -133,16 +145,18 @@ class BiLipNet(nn.Module):
                 inverse_activation_fns: Sequence[callable],
                 iterations: Sequence[int],
                 Lambdas: Sequence[float]):
-        """        
-        Inverse of the BiLipNet.
-        arguments:
-            y (numpy): Ouput array to be inverted.
-            alphas (Sequence[float]): Sequence of alpha values for each layer.
-            inverse_activation_fns (Sequence[callable]): Sequence of inverse activation functions for each layer.
-            iterations (Sequence[int]): Number of iterations for each layer's solver.
-            Lambdas (Sequence[float]): Step sizes for each layer's solver.
-        returns:
-            numpy array: Inverted Ouput.
+        """Inverse of the BiLipNet.
+
+        Args:
+            y (np.array): Output array to be inverted.
+            alphas (Sequence[float]): alpha value for each layer's solver.
+            inverse_activation_fns (Sequence[callable]): inverse activation function for
+                each layer.
+            iterations (Sequence[int]): number of iterations for each layer's solver.
+            Lambdas (Sequence[float]): step size for each layer's solver.
+
+        Returns:
+            np.array: the recovered inputs.
         """
         x = y
         for k in range(self.depth, 0, -1):

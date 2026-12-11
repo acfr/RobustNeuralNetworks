@@ -3,7 +3,7 @@
 '''
 Base class for linear Recurrent Equilibrium Networks (RENs).
 
-See ./robustnn/ren_base.py for a description. These linear RENs have nv = 0.
+See robustnn/ren_base_jax.py for a description. These linear RENs have nv = 0.
 
 Author: Nic Barbara.
 '''

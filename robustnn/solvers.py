@@ -23,9 +23,8 @@ Authors:
   Yurui Zhang.
 '''
 import flax.linen as nn
-from typing import Sequence
-from typing import Callable, Any, Tuple
-from flax.typing import Array, PrecisionLike
+from typing import Callable, Tuple
+from flax.typing import Array
 import jax.numpy as jnp
 import jax
 
@@ -86,9 +85,10 @@ def DavisYinSplit(uk, bz, e,
     # a/(1+a) V z + a/(1+a) (bz - gamma / u * S * ST zh) + 1/(1+a) uh
     zk = mln_RA(e.gam, e.mu, e.S, e.V, alpha, bz, zh, uh, e.units)
     # u=u+z-z
-    uk += Lambda * (zk - zh) 
+    uk += Lambda * (zk - zh)
 
     return zk, uk
+
 
 
 ######### Equilibrium-layer solvers: w = activation(D11 @ w + b) #########

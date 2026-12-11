@@ -13,7 +13,7 @@ import jax.numpy as jnp
 from flax import linen as nn 
 from flax.struct import dataclass
 from robustnn.utils import cayley
-from flax.typing import Array, PrecisionLike
+from flax.typing import Array
 
 @dataclass
 class DirectOrthogonalParams:
@@ -36,6 +36,9 @@ class Unitary(nn.Module):
     using the Cayley map, preserving 2-norms in the transformation process.
 
     Example usage::
+
+        >>> import jax, jax.numpy as jnp
+        >>> from robustnn.orthogonal_jax import Unitary
 
         >>> layer = Unitary(input_size=4)
         >>> x = jnp.ones((1, 4))
@@ -155,7 +158,7 @@ class Unitary(nn.Module):
         Args:
             params (dict): Flax model parameters dictionary.
             x (Array): model inputs.
-            explicit (ExplicitLBDNParams): explicit params.
+            explicit (ExplicitOrthogonalParams): explicit params.
 
         Returns:
             Array: model outputs.
@@ -172,16 +175,3 @@ class Unitary(nn.Module):
             ExplicitOrthogonalParams: explicit orthogonal layer params.
         """
         return self.apply(params, method="_direct_to_explicit")
-    
-    # def get_params(self)-> ExplicitOrthogonalParams:
-    #     """Get explicit parameters for the Unitary layer."""
-    #     self.explict = self._direct_to_explicit()
-    #     R = self.explict.R
-    #     b = self.explict.b
-
-    #     params = {
-    #         'R': R,
-    #         'b': b
-    #     }
-    #     return params
-

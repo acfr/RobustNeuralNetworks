@@ -137,6 +137,9 @@ def gen_monlipnet():
                                         "is_mu_fixed": True, "is_tau_fixed": True}),
         ("units3x3x3_nu_tau_fixed", base | {"units": [3, 3, 3], "is_nu_fixed": True,
                                             "is_tau_fixed": True}),
+        # Trainable bounds (learned as logmu / lognu).
+        ("units4_mu_nu_learnable", base | {"units": [4]}),
+        ("units4_tau_fixed_mu_learnable", base | {"units": [4], "is_tau_fixed": True}),
     ]
     return static_cases("monlipnet", specs, lambda c: c["input_size"], 2)
 

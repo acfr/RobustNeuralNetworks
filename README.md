@@ -56,13 +56,14 @@ The same suite runs on every push to `main` and every pull request through GitHu
 Dependencies are declared in `pyproject.toml` and are split into two sets:
 
 - **Core dependencies:** required by the `robustnn` package itself.
-- **Extra dependencies for `examples`:** all additional dependencies needed to run the demos in `examples/` and the scripts in `test/`. 
+- **Extra dependencies for `examples`:** all additional dependencies needed to run the demos in `examples/`.
 
 By default, the `install.sh` script installs both the core and extra dependencies, and checks for CUDA to install the correct versions of `jax` and `torch`. If you would rather just install the `robustnn` package itself, do not run the `install.sh` script, and instead run one of the following.
 
 ```bash
 uv sync --extra cpu     # CPU only
 uv sync --extra cuda13  # GPU with CUDA 13
+```
 
 ## Running an Example
 

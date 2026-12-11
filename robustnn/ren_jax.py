@@ -26,7 +26,7 @@ class ContractingREN(ren.RENBase):
     Example usage:
 
         >>> import jax, jax.numpy as jnp
-        >>> from robustnn import ren
+        >>> from robustnn import ren_jax as ren
         
         >>> rng = jax.random.key(0)
         >>> key1, key2 = jax.random.split(rng)
@@ -40,9 +40,9 @@ class ContractingREN(ren.RENBase):
         
         >>> params = model.init(key2, states, inputs)
         >>> jax.tree_util.tree_map(jnp.shape, params)
-        {'params': {'B2': (2, 1), 'C2': (1, 2), 'D12': (4, 1), 'D21': (1, 4), 'D22': (1, 
-        1), 'X': (8, 8), 'X3': (1, 1), 'Y1': (2, 2), 'Y3': (1, 1), 'Z3': (0, 1), 'bv': 
-        (4,), 'bx': (2,), 'by': (1,), 'polar': (1,)}}
+        {'params': {'B2': (2, 1), 'C2': (1, 2), 'D12': (4, 1), 'D21': (1, 4),
+        'D22': (1, 1), 'X': (8, 8), 'X3': (1, 1), 'Y1': (2, 2), 'Y3': (1, 1),
+        'Z3': (0, 1), 'bv': (4,), 'bx': (2,), 'by': (1,), 'p': (1,)}}
     
     See docs for `RENBase` for full list of arguments.
     """
@@ -63,7 +63,7 @@ class LipschitzREN(ren.RENBase):
     Example usage:
 
         >>> import jax, jax.numpy as jnp
-        >>> from robustnn import ren
+        >>> from robustnn import ren_jax as ren
         
         >>> rng = jax.random.key(0)
         >>> key1, key2 = jax.random.split(rng)
@@ -77,9 +77,9 @@ class LipschitzREN(ren.RENBase):
         
         >>> params = model.init(key2, states, inputs)
         >>> jax.tree_util.tree_map(jnp.shape, params)
-        {'params': {'B2': (2, 1), 'C2': (1, 2), 'D12': (4, 1), 'D21': (1, 4), 'D22': (1, 
-        1), 'X': (8, 8), 'X3': (1, 1), 'Y1': (2, 2), 'Y3': (1, 1), 'Z3': (0, 1), 'bv': (1, 
-        4), 'bx': (1, 2), 'by': (1, 1), 'polar': (1,)}}
+        {'params': {'B2': (2, 1), 'C2': (1, 2), 'D12': (4, 1), 'D21': (1, 4),
+        'D22': (1, 1), 'X': (8, 8), 'X3': (1, 1), 'Y1': (2, 2), 'Y3': (1, 1),
+        'Z3': (0, 1), 'bv': (4,), 'bx': (2,), 'by': (1,), 'p': (1,)}}
     
     See docs for `RENBase` for full list of arguments.
     """
@@ -138,7 +138,7 @@ class GeneralREN(ren.RENBase):
     Example usage:
 
         >>> import jax, jax.numpy as jnp
-        >>> from robustnn import ren
+        >>> from robustnn import ren_jax as ren
         
         >>> rng = jax.random.key(0)
         >>> rng, keyX, keyY, keyS, key1, key2 = jax.random.split(rng, 6)
@@ -161,9 +161,9 @@ class GeneralREN(ren.RENBase):
         
         >>> params = model.init(key2, states, inputs)
         >>> jax.tree_util.tree_map(jnp.shape, params)
-        {'params': {'B2': (2, 1), 'C2': (1, 2), 'D12': (4, 1), 'D21': (1, 4), 'D22': (1, 
-        1), 'X': (8, 8), 'X3': (1, 1), 'Y1': (2, 2), 'Y3': (1, 1), 'Z3': (0, 1), 'bv': (1, 
-        4), 'bx': (1, 2), 'by': (1, 1), 'polar': (1,)}}
+        {'params': {'B2': (2, 1), 'C2': (1, 2), 'D12': (4, 1), 'D21': (1, 4),
+        'D22': (1, 1), 'X': (8, 8), 'X3': (1, 1), 'Y1': (2, 2), 'Y3': (1, 1),
+        'Z3': (0, 1), 'bv': (4,), 'bx': (2,), 'by': (1,), 'p': (1,)}}
         
     Attributes:
         Q: IQC output weight.

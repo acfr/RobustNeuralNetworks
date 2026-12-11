@@ -114,7 +114,7 @@ class ContractingR2DN(nn.Module):
     Example usage:
 
         >>> import jax, jax.numpy as jnp
-        >>> from robustnn import r2dn
+        >>> from robustnn import r2dn_jax as r2dn
         
         >>> rng = jax.random.key(0)
         >>> key1, key2 = jax.random.split(rng)
@@ -129,12 +129,12 @@ class ContractingR2DN(nn.Module):
         
         >>> params = model.init(key2, states, inputs)
         >>> jax.tree_util.tree_map(jnp.shape, params)
-        {'params': {'B2': (2, 1), 'C2': (1, 2), 'D12': (4, 1), 'D21': (1, 4), 'D22': (1, 
-        1), 'Xbar': (2, 12), 'Y1': (2, 2), 'Y2': (4, 4), 'Y3': (6, 4), 'bv': (4,), 'bx': 
-        (2,), 'by': (1,), 'network': {'layers_0': {'XY': (6, 2), 'a': (1,), 'b': (2,), 'd': 
-        (2,)}, 'layers_1': {'XY': (6, 4), 'a': (1,), 'b': (4,), 'd': (4,)}, 'layers_2': 
-        {'XY': (8, 4), 'a': (1,), 'b': (4,), 'd': (4,)}, 'ln_gamma': (1,)}, 'p1': (1,), 
-        'p2': (1,), 'p3': (1,)}}
+        {'params': {'B1': (2, 4), 'B2': (2, 1), 'C1': (4, 2), 'C2': (1, 2),
+        'D12': (4, 1), 'D21': (1, 4), 'D22': (1, 1), 'X': (4, 4), 'Y': (2, 2),
+        'bv': (4,), 'bx': (2,), 'by': (1,),
+        'network': {'layers_0': {'XY': (6, 2), 'a': (1,), 'b': (2,), 'd': (2,)},
+        'layers_1': {'XY': (6, 4), 'a': (1,), 'b': (4,), 'd': (4,)},
+        'layers_2': {'XY': (8, 4), 'a': (1,), 'b': (4,), 'd': (4,)}}, 'p': (1,)}}
     """
     
     input_size: int             # nu

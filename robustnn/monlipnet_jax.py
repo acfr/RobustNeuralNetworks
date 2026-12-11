@@ -9,9 +9,10 @@ Author: Dechuan Liu (May 2024)
 '''
 import jax.numpy as jnp
 from flax import linen as nn 
-from typing import Any, Sequence, Callable
-from flax.typing import Array, PrecisionLike
+from typing import Sequence, Callable
+from flax.typing import Array
 from robustnn.utils import cayley
+from robustnn.solvers import DavisYinSplit
 from flax.struct import dataclass
 
 @dataclass
@@ -57,18 +58,23 @@ class ExplicitInverseMonLipParams:
     Lambda: float = 1.0 # step size for the update in DYS solver
 
 
-from robustnn.solvers import DavisYinSplit
 class MonLipNet(nn.Module):
-    '''
-    Monotone Lipschitz neural network layer using Cayley transform.
-    This layer applies a learned monotone Lipschitz transformation to the input
-    using the Cayley map, preserving 2-norms in the transformation process.
+    """Monotone Lipschitz network layer (MonLipNet).
+
+    The layer is `mu`-strongly monotone and `nu`-Lipschitz, and is built from
+    Cayley-parameterised orthogonal matrices. Use `get_bounds` to read the current
+    bounds `(mu, nu, tau)`.
+
     Example usage::
 
-        >>> layer = MonLipNet(units=[4, 4])
+        >>> import jax, jax.numpy as jnp
+        >>> from robustnn.monlipnet_jax import MonLipNet
+
+        >>> layer = MonLipNet(input_size=4, units=[4, 4])
         >>> x = jnp.ones((1, 4))
         >>> params = layer.init(jax.random.key(0), x)
         >>> y = layer.apply(params, x)
+
     Attributes:
         input_size: Size of the input features.
         units: Sequence of integers representing the number of output features for each layer.
@@ -77,10 +83,10 @@ class MonLipNet(nn.Module):
         nu: Lipschitz upper bound (default: 10.0).
         is_mu_fixed: Whether to fix the value of mu (default: False).
         is_nu_fixed: Whether to fix the value of nu (default: False).
-        is_tau_fixed: Whether to fix the value of tau (default: False). Note that you cannot have 
+        is_tau_fixed: Whether to fix the value of tau (default: False). Note that you cannot have
             is_tau_fixed, is_mu_fixed, and is_nu_fixed at the same time.
         act_fn: Activation function to be used in the layer (default: nn.relu).
-    '''
+    """
     input_size: int
     units: Sequence[int]
     tau: float = 10.

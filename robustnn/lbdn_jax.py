@@ -64,12 +64,12 @@ class SandwichLayer(nn.Module):
 
     Example usage::
 
-        >>> from robustnn.networks.lbdn import SandwichLayer
+        >>> from robustnn.lbdn_jax import SandwichLayer
         >>> import jax, jax.numpy as jnp
 
         >>> layer = SandwichLayer(input_size=3, features=4)
         >>> params = layer.init(jax.random.key(0), jnp.ones((1, 3)))
-        >>> jax.tree_map(jnp.shape, params)
+        >>> jax.tree_util.tree_map(jnp.shape, params)
         {'params': {'XY': (7, 4), 'a': (1,), 'b': (4,), 'd': (4,)}}
 
     Attributes:
@@ -150,9 +150,6 @@ class SandwichLayer(nn.Module):
     def _direct_to_explicit(self) -> ExplicitSandwichParams:
         """Convert from direct Sandwich params to explicit form for eval.
 
-        Args:
-            ps (DirectSandwichParams): direct Sandwich params.
-
         Returns:
             ExplicitSandwichParams: explicit Sandwich params.
         """
@@ -168,7 +165,7 @@ class LBDN(nn.Module):
     
     Example usage::
     
-        >>> from robustnn.lbdn import LBDN
+        >>> from robustnn.lbdn_jax import LBDN
         >>> import jax, jax.numpy as jnp
         
         >>> nu, ny = 5, 2
@@ -177,10 +174,10 @@ class LBDN(nn.Module):
         
         >>> model = LBDN(nu, layers, ny, gamma=gamma)
         >>> params = model.init(jax.random.key(0), jnp.ones((6,nu)))
-        >>> jax.tree_map(jnp.shape, params)
-        {'params': {'SandwichLayer_0': {'XY': (13, 8), 'a': (1,), 'b': (8,), 'd': (8,)}, 
-        'SandwichLayer_1': {'XY': (24, 16), 'a': (1,), 'b': (16,), 'd': (16,)}, 
-        'SandwichLayer_2': {'XY': (18, 2), 'a': (1,), 'b': (2,)}, 'ln_gamma': (1,)}}
+        >>> jax.tree_util.tree_map(jnp.shape, params)
+        {'params': {'layers_0': {'XY': (13, 8), 'a': (1,), 'b': (8,), 'd': (8,)},
+        'layers_1': {'XY': (24, 16), 'a': (1,), 'b': (16,), 'd': (16,)},
+        'layers_2': {'XY': (18, 2), 'a': (1,), 'b': (2,), 'd': (2,)}}}
     
     Attributes:
         input_size: the number of input features.
@@ -278,7 +275,7 @@ class LBDN(nn.Module):
 
         Args:
             u (Array): model inputs.
-            e (ExplicitLBDNParams): explicit params.
+            explicit (ExplicitLBDNParams): explicit params.
 
         Returns:
             Array: model outputs.
@@ -315,7 +312,7 @@ class LBDN(nn.Module):
         Args:
             params (dict): Flax model parameters dictionary.
             u (Array): model inputs.
-            e (ExplicitLBDNParams): explicit params.
+            explicit (ExplicitLBDNParams): explicit params.
 
         Returns:
             Array: model outputs.

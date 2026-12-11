@@ -415,7 +415,6 @@ class RENBase(nn.Module):
         """Simulate a REN over a sequence of inputs.
 
         Args:
-            params (dict): Flax model parameters dictionary.
             x0: array of initial states, shape is (batches, ...).
             u: array of inputs as a sequence, shape is (time, batches, ...).
             

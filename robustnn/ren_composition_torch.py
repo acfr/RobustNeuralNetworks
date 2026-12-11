@@ -29,7 +29,7 @@ Two inverse modes are provided for networks containing dynamic-orthogonal layers
 Author: Yurui Zhang.
 '''
 
-from typing import List, Tuple, Optional, Dict, Any
+from typing import List, Tuple, Dict, Any
 
 import torch
 import torch.nn as nn

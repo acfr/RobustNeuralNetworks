@@ -1,9 +1,9 @@
 # This file is a part of the RobustNeuralNetworks package. License is MIT: https://github.com/acfr/RobustNeuralNetworks/blob/main/LICENSE 
 
 '''
-Base class for linear Recurrent Equilibrium Networks (RENs).
+Linear Recurrent Equilibrium Networks (RENs).
 
-See ./robustnn/ren.py for a description. These linear RENs have nv = 0.
+See robustnn/ren_jax.py for a description. These linear RENs have nv = 0.
 
 Author: Nic Barbara.
 '''
@@ -220,7 +220,7 @@ class GeneralLinREN(ren.LinRENBase):
         Example usage:
             >>> Q, S, R = ... # Define your matrices here.
             
-            >>> nu, nx, nv, ny = 1, 3, 2
+            >>> nu, nx, ny = 1, 3, 2
             >>> ren = GeneralLinREN(nu, nx, 0, ny, Q=Q, S=S, R=R)
             >>> ren.check_valid_qsr()
             

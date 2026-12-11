@@ -15,7 +15,6 @@ import torch.nn as nn
 import numpy as np 
 from robustnn.bilipnet_torch import BiLipNet
 from robustnn.orthogonal_torch import Params
-import numpy as np
 
 class PLNet(nn.Module):
     def __init__(self, 
@@ -23,54 +22,66 @@ class PLNet(nn.Module):
                  add_constant: bool = False,
                  optimal_point: torch.Tensor = None,
                  c: float = 0.0):
-        """
-        PLNet is a neural network architecture that based on bilipnet.
-        It takes the quadratic potential of the output of the bilipnet.
-        This is useful for applications where we want to learn a potential function
-        that is Lipschitz continuous and has a known/unkown minimum.
-        arguments:
-            BiLipBlock: an instance of BiLipNet
-            add_constant: whether to add a constant term to the quadratic potential
-            optimal_point: the optimal point for the quadratic potential (None if no optimal point)
-            c: the constant value added (default is 0.0)
+        """PLNet: the quadratic potential of the output of a BiLipNet.
+
+        PLNet is a neural network architecture based on BiLipNet. It takes the
+        quadratic potential of the output of the BiLipNet. This is useful for
+        applications where we want to learn a potential function that is Lipschitz
+        continuous and has a known/unknown minimum.
+
+        Args:
+            BiLipBlock (BiLipNet): the base BiLipNet block (g).
+            add_constant (bool): whether to add a learnable constant term to the
+                quadratic potential (default: False).
+            optimal_point (torch.Tensor): the known minimum of the potential, or None
+                if there is no known minimum (default: None).
+            c (float): constant added to the potential when `add_constant=False`
+                (default: 0.0). With `add_constant=True` the constant is learned
+                instead, starting from 0 (as in the JAX version).
         """
         super().__init__()
-        self.bln = BiLipBlock 
+        self.bln = BiLipBlock
         self.use_bias = add_constant
         if add_constant:
-            self.bias = nn.Parameter(torch.zeros(1)) 
+            self.bias = nn.Parameter(torch.zeros(1))
+        self.c = c
 
         self.optimal_point = optimal_point
 
-    def forward(self, x):
+    def forward(self, x, x_optimal: torch.Tensor = None):
+        """Forward pass of the PLNet layer.
+
+        Args:
+            x (torch.Tensor): inputs, shape (batch_size, in_features).
+            x_optimal (torch.Tensor): the optimal point to use instead of
+                `optimal_point`, or None to keep it (default: None).
+
+        Returns:
+            torch.Tensor: potential values, shape (batch_size,).
         """
-        Forward pass of the PLNet layer.
-        arguments: 
-            x: (batch_size, in_features) in torch tensor
-        return: 
-            (batch_size,) in torch tensor
-        """
+        optimal_point = self.optimal_point if x_optimal is None else x_optimal
         x = self.bln(x)
 
-        if self.optimal_point is not None:
-            x0 = self.bln(self.optimal_point)
+        if optimal_point is not None:
+            x0 = self.bln(optimal_point)
         else:
             x0 = torch.zeros_like(x)
         y = 0.5 * ((x - x0) ** 2).mean(dim=-1)
 
-        if self.use_bias:
-            y += self.bias
-        return y 
+        return y + (self.bias if self.use_bias else self.c)
     
     def direct_to_explicit(self, x_optimal = None, act_mon = lambda x: np.maximum(0, x)) -> Params:
-        """
-        Convert the direct parameters to explicit parameters.
-        arguments:
-            x_optimal: The optimal point for the quadratic potential. 
-                       (None if no update on optimal point)
-                       The dimension of x_optimal should be the same as the input size of the model 
-                       or the size of 1
-            act_mon: The activation function for the monotone layers. Default is ReLU in numpy.
+        """Convert the direct parameters to explicit parameters.
+
+        Args:
+            x_optimal (np.array): the optimal point for the quadratic potential, or
+                None to keep the current one. Its size should match the input size of
+                the model, or be 1.
+            act_mon (callable): activation function for the monotone layers, as a
+                numpy function (default: ReLU).
+
+        Returns:
+            Params: explicit PLNet parameters (numpy arrays).
         """
         # check if we have an optimal point - use the new one from input, if no flow back to the original one
         optimal_point = None
@@ -101,7 +112,7 @@ class PLNet(nn.Module):
         explicit_params = Params(
             bilip_layer=self.bln.direct_to_explicit(),
             f_function=f_function,
-            c=self.bias if self.use_bias else 0.,
+            c=self.bias.numpy(force=True) if self.use_bias else self.c,
             optimal_point=optimal_point,
             lipmin=lipmin,
             lipmax=lipmax,
@@ -111,13 +122,14 @@ class PLNet(nn.Module):
         return explicit_params
 
     def explicit_call(self, x: np.array, explicit: Params) -> np.array:
-        """
-        Explicit call for the PLNet layer.
-        augments:
-            x: Input numpy array.
-            explicit: Explicit parameters for the BiLipNet layer.
-            x_optimal: The optimal point for the quadratic potential. 
-                        (None if no update on optimal point)
+        """Explicit call for the PLNet layer.
+
+        Args:
+            x (np.array): inputs, shape (batch_size, in_features).
+            explicit (Params): explicit parameters from `direct_to_explicit`.
+
+        Returns:
+            np.array: potential values, shape (batch_size,).
         """
         # Get the bilipnet output
         f = explicit.f_function(x, explicit.bilip_layer)
@@ -127,7 +139,14 @@ class PLNet(nn.Module):
 
         return y
     
-    def _get_bounds(self):
-        """Get the bounds for the BiLipNet layer."""
+    def get_bounds(self):
+        """Get the bounds of the BiLipNet block.
+
+        Returns:
+            tuple: (lipmin, lipmax, tau).
+        """
         lipmin, lipmax, tau = self.bln.get_bounds()
         return lipmin, lipmax, tau
+
+    # Kept for backwards compatibility.
+    _get_bounds = get_bounds

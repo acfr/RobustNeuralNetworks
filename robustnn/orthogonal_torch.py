@@ -61,13 +61,14 @@ class Unitary(nn.Linear):
     """
 
     def __init__(self, in_features, out_features, bias=True):
-        """
-        Initialize the Unitary layer.
-        augments: in_features to handle cases where in_features > out_features.
+        """Initialize the Unitary layer.
+
         Args:
             in_features (int): Size of each input sample.
-            out_features (int): Size of each output sample.
-            bias (bool, optional): If set to False, the layer will not learn an additive bias. Defaults to True.
+            out_features (int): Size of each output sample. `in_features > out_features`
+                is also supported (the Cayley transform is applied to the transpose).
+            bias (bool, optional): If set to False, the layer will not learn an additive
+                bias. Defaults to True.
         """
         super().__init__(in_features, out_features, bias)
         self.alpha = nn.Parameter(torch.empty(1).fill_(
@@ -84,12 +85,14 @@ class Unitary(nn.Linear):
         self.Q_cached = None
 
     def forward(self, X):
+        """Forward pass of the Unitary layer.
+
+        Args:
+            X (torch.Tensor): inputs, shape (batch_size, in_features).
+
+        Returns:
+            torch.Tensor: outputs, shape (batch_size, out_features).
         """
-        Forward pass of the Unitary layer.
-        arguments: 
-            x: (batch_size, in_features) in torch tensor
-        return: 
-            (batch_size, out_features) in torch tensor"""
         if self.training:
             self.Q_cached = None
             Q = cayley(self.alpha * self.weight / norm(self.weight))
@@ -103,12 +106,13 @@ class Unitary(nn.Linear):
         return F.linear(X, Q, self.bias)
     
     def explicit_call(self, x: np.array, explicit: Params) -> np.array:
-        """
-        Forward method using explicit parameters.
-        arguments: 
+        """Forward method using explicit parameters.
+
+        Args:
             x (np.array): Input array of shape (batch_size, input_dim).
             explicit (Params): Params object containing explicit parameters.
-        return:
+
+        Returns:
             np.array: Output array of shape (batch_size, output_dim).
         """
         Q = explicit.Q
@@ -117,13 +121,18 @@ class Unitary(nn.Linear):
         return z
     
     def direct_to_explicit(self):
-        """
-        Get explicit parameters for the Cayley linear layer.
-        return:
-            params: Params containing the explicit parameters.
+        """Get explicit parameters for the Cayley linear layer.
+
+        Returns:
+            Params: explicit parameters `Q` (orthogonal matrix) and `b` (bias), as
+                numpy arrays.
         """
         Q = cayley((self.alpha / norm(self.weight, eps=0)) * self.weight)
-        return Params(Q=Q.numpy(force=True), b=self.bias.numpy(force=True))
+        if self.bias is None:
+            b = torch.zeros(self.out_features, dtype=self.weight.dtype)
+        else:
+            b = self.bias
+        return Params(Q=Q.numpy(force=True), b=b.numpy(force=True))
     
     def inverse(self, y):
         """

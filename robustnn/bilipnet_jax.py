@@ -9,9 +9,8 @@ Author: Dechuan Liu (May 2024)
 '''
 import jax.numpy as jnp
 from flax import linen as nn 
-from typing import Any, Sequence, Callable
-from flax.typing import Array, PrecisionLike
-from robustnn.utils import cayley
+from typing import Sequence, Callable
+from flax.typing import Array
 from flax.struct import dataclass
 from robustnn.monlipnet_jax import MonLipNet, ExplicitMonLipParams, DirectMonLipParams, ExplicitInverseMonLipParams
 from robustnn.orthogonal_jax import Unitary, ExplicitOrthogonalParams, DirectOrthogonalParams
