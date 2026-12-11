@@ -123,7 +123,12 @@ class Unitary(nn.Linear):
             params: Params containing the explicit parameters.
         """
         Q = cayley((self.alpha / norm(self.weight, eps=0)) * self.weight)
-        return Params(Q=Q.numpy(force=True), b=self.bias.numpy(force=True))
+        Q_np = Q.numpy(force=True)
+        if self.bias is not None:
+            b = self.bias.numpy(force=True)
+        else:
+            b = np.zeros(self.out_features, dtype=Q_np.dtype)
+        return Params(Q=Q_np, b=b)
     
     def inverse(self, y):
         """
