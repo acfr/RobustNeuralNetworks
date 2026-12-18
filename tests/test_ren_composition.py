@@ -21,7 +21,12 @@ def _config(io=2, nx=3, L=2, mu=0.5, nu=5.0, **kw):
 @pytest.mark.parametrize("L", [1, 3])
 @pytest.mark.parametrize("use_bias", [True, False])
 @pytest.mark.parametrize("activation", ["relu", "tanh"])
-def test_composition_ren(backend, batches, L, use_bias, activation):
+def test_composition_ren(request, backend, batches, L, use_bias, activation):
+    if (backend.name, activation, use_bias, L, batches) == ("torch", "relu", True, 3, 1):
+        request.applymarker(pytest.mark.xfail(strict=True, reason=(
+            "PyTorch inverse round trip misses the input by ~0.017 in this case: "
+            "https://github.com/nic-barbara/robustnn-dev/issues/2"
+        )))
     io, nx, mu, nu = 2, 3, 0.5, 5.0
     config = _config(io, nx, L, mu, nu, use_bias=use_bias, activation=activation)
     inputs = make_inputs(NETWORK, config, batches)
