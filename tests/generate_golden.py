@@ -225,19 +225,6 @@ def gen_bilipschitz_ren():
     return ren_cases("bilipschitz_ren", specs, 10)
 
 
-def gen_linear_ren():
-    lin = _REN | {"features": 0, "init_method": "long_memory"}
-    lin.pop("activation", None)
-    rng = np.random.default_rng(110)
-    Q, S, R = make_qsr(rng, 3, 2)
-    qsr = {"Q": Q.tolist(), "S": S.tolist(), "R": R.tolist()}
-    return {
-        "contracting_linear_ren": ren_cases("contracting_linear_ren", [("default", lin)], 11),
-        "lipschitz_linear_ren": ren_cases("lipschitz_linear_ren", [("gamma2", lin | {"gamma": 2.0})], 12),
-        "general_linear_ren": ren_cases("general_linear_ren", [("default", lin | qsr)], 13),
-    }
-
-
 def gen_r2dn():
     base = {"input_size": 3, "state_size": 4, "features": 5, "output_size": 2,
             "init_method": "long_memory"}
@@ -288,17 +275,12 @@ GENERATORS = {
     "r2dn": ("Contracting R2DN (JAX only).", gen_r2dn),
     "ren_composition": ("Composition of bi-Lipschitz RENs and orthogonal layers.", gen_ren_composition),
 }
-LINEAR = ("contracting_linear_ren", "lipschitz_linear_ren", "general_linear_ren")
 
 
 def main(names):
-    todo = names or [*GENERATORS, *LINEAR]
-    linear = None
+    todo = names or [*GENERATORS]
     for name in todo:
-        if name in LINEAR:
-            linear = linear or gen_linear_ren()
-            golden.dump(name, f"Linear REN ({name}); JAX only.", linear[name])
-        elif name in GENERATORS:
+        if name in GENERATORS:
             description, fn = GENERATORS[name]
             golden.dump(name, description, fn())
         else:
