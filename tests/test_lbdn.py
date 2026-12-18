@@ -2,9 +2,9 @@
 
 """Tests for `LBDN`.
 
-TODO(torch): LBDN is not yet implemented in PyTorch, so every test here is
-skipped for the torch backend. They will run for it once `backends.py` lists
-`lbdn` as supported.
+TODO(torch): LBDN is not yet implemented in PyTorch, so the shared tests are
+skipped for the torch backend (they will run for it once `backends.py` lists
+`lbdn` as supported) and the JAX-only tests are not collected for it.
 """
 
 import numpy as np
@@ -84,6 +84,72 @@ def test_lbdn_init_identity_noise(backend):
     net = backend.build(NETWORK, config, inputs)
     y, x = net.forward(inputs)["y"], inputs["x"]
     assert 0 < np.linalg.norm(y - x) / np.linalg.norm(x) < 0.1
+
+
+@pytest.mark.parametrize("layer", ["sandwich_relu", "sandwich_tanh", "linear"])
+def test_sandwich_layer_lipschitz(jax_backend, layer):
+    """Each Sandwich layer is 1-Lipschitz. A random `psi_init` checks the activation
+    scaling folded into the explicit params."""
+    # TODO(torch): the Sandwich layers have no PyTorch version yet.
+    import jax
+    import jax.numpy as jnp
+    from flax import linen as nn
+    from flax.linen import initializers as init
+    from helpers import TOL, max_jacobian_norm
+    from robustnn.lbdn_jax import SandwichLayer, SandwichLinear
+
+    nu, ny = 5, 3
+    layer = {
+        "sandwich_relu": SandwichLayer(nu, ny, activation=nn.relu, psi_init=init.normal()),
+        "sandwich_tanh": SandwichLayer(nu, ny, activation=nn.tanh, psi_init=init.normal()),
+        "linear": SandwichLinear(nu, ny),
+    }[layer].clone(bias_init=init.normal())
+    params = layer.init(jax.random.key(0), jnp.ones((1, nu)))
+    assert max_jacobian_norm(lambda u: layer.apply(params, u), nu) <= 1 + TOL
+
+
+@pytest.mark.parametrize("activation", ["relu", "tanh"])
+@pytest.mark.parametrize("trainable_lipschitz", [False, True])
+def test_lbdn_jacobian_bound(jax_backend, activation, trainable_lipschitz):
+    """An LBDN with random biases and activation scalings is `gamma`-Lipschitz, with a
+    fixed or trainable `gamma`."""
+    # TODO(torch): LBDN has no PyTorch version yet.
+    import jax
+    import jax.numpy as jnp
+    from flax import linen as nn
+    from flax.linen import initializers as init
+    from helpers import TOL, max_jacobian_norm
+    from robustnn.lbdn_jax import LBDN
+
+    nu, gamma = 5, 10.0
+    model = LBDN(
+        nu, (8, 16), 3, gamma=gamma, activation=getattr(nn, activation),
+        bias_init=init.normal(), psi_init=init.normal(),
+        trainable_lipschitz=trainable_lipschitz
+    )
+    params = model.init(jax.random.key(0), jnp.ones((1, nu)))
+    jac_norm = max_jacobian_norm(lambda u: model.apply(params, u), nu)
+    assert jac_norm <= gamma * (1 + TOL)
+
+
+def test_lbdn_gradients_finite_zero_output(jax_backend):
+    """With `init_output_zero`, gradients of a loss w.r.t. the params are finite,
+    including `ln_gamma` and the zero output layer (where the norm of its weights is at
+    its minimum)."""
+    # TODO(torch): LBDN has no PyTorch version yet.
+    import jax
+    import jax.numpy as jnp
+    from robustnn.lbdn_jax import LBDN
+
+    model = LBDN(5, (8, 16), 3, trainable_lipschitz=True, init_output_zero=True)
+    u = jax.random.normal(jax.random.key(1), (5, 5))
+    params = model.init(jax.random.key(0), u)
+
+    def loss(params):
+        return jnp.sum((model.apply(params, u) - 1)**2)
+
+    grads = jax.jit(jax.grad(loss))(params)
+    assert all(jnp.all(jnp.isfinite(g)) for g in jax.tree.leaves(grads))
 
 
 @pytest.mark.parametrize("case", golden.cases(NETWORK), ids=golden.case_id)

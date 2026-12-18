@@ -107,6 +107,19 @@ def test_simulate_sequence_matches_loop(jax_backend, horizon):
     np.testing.assert_allclose(ys, jnp.stack(outs), atol=1e-4)
 
 
+def test_ren_init_long_memory(jax_backend):
+    """With the "long_memory" init, the eigenvalues of `A` lie in `[0.95, 1]`."""
+    # TODO(torch): needs `direct_to_explicit` in PyTorch.
+    from helpers import TOL, init_model
+    from robustnn.ren_jax import ContractingREN
+
+    model = ContractingREN(3, 4, 8, 2, init_method="long_memory")
+    params, _, _ = init_model(model)
+    A = model.direct_to_explicit(params).A
+    r = np.abs(np.linalg.eigvals(np.asarray(A)))
+    assert np.all(r >= 0.95 - TOL) and np.all(r <= 1 + TOL)
+
+
 @pytest.mark.parametrize("case", golden.cases(NETWORK), ids=golden.case_id)
 @pytest.mark.parametrize("explicit", [False, True], ids=["forward", "explicit"])
 def test_contracting_ren_matches_golden(backend, case, explicit):
