@@ -34,7 +34,13 @@ def backend(request):
 
 @pytest.fixture
 def jax_backend():
-    return get_backend("jax")
+    """The JAX backend. Matmuls run in full float32 precision (the default on CPU), so
+    the tight tolerances of the JAX-only property checks also hold on GPU."""
+    backend = get_backend("jax")
+    import jax
+
+    with jax.default_matmul_precision("highest"):
+        yield backend
 
 
 @pytest.fixture
