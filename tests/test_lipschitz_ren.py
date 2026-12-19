@@ -16,8 +16,7 @@ NETWORK = "lipschitz_ren"
 
 
 # (nu, ny, d22_zero) for the JAX-only property checks. `nu < ny` without `d22_zero`
-# fails to build on the current code, so it comes with the new REN in 7.2. This is a
-# known bug, fixed in a later PR (stage 7a).
+# fails to build: a known bug, fixed in a later PR.
 SIZES = [(3, 2, False), (3, 2, True), (2, 3, True)]
 
 
