@@ -142,7 +142,7 @@ def compute_p_contractingr2dn(model: r2dn.ContractingR2DN, ps: dict):
 
 
 # ---------------------------------------------------------------------------
-# Property checks ported from `rnn-sandbox` (JAX only).
+# Property checks (JAX only).
 # ---------------------------------------------------------------------------
 
 # Observed float32 errors on these small tests are a few eps, so 100 eps leaves headroom
