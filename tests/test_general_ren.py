@@ -55,8 +55,8 @@ def test_general_ren_invalid_qsr(jax_backend):
 
 
 # (nu, ny, d22_zero) for the JAX-only property checks. `nu < ny` without `d22_zero`
-# fails to build on the current code, so it comes with the new REN in 7.2. See
-# https://github.com/nic-barbara/robustnn-dev/issues/4
+# fails to build on the current code, so it comes with the new REN in 7.2. This is a
+# known bug, fixed in a later PR (stage 7a).
 SIZES = [(3, 2, False), (3, 2, True), (2, 3, True)]
 
 
