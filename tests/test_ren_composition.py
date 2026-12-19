@@ -25,7 +25,7 @@ def test_composition_ren(request, backend, batches, L, use_bias, activation):
     if (backend.name, activation, use_bias, L, batches) == ("torch", "relu", True, 3, 1):
         request.applymarker(pytest.mark.xfail(strict=True, reason=(
             "PyTorch inverse round trip misses the input by ~0.017 in this case: "
-            "https://github.com/nic-barbara/robustnn-dev/issues/2"
+            "https://github.com/acfr/RobustNeuralNetworks/issues/58"
         )))
     io, nx, mu, nu = 2, 3, 0.5, 5.0
     config = _config(io, nx, L, mu, nu, use_bias=use_bias, activation=activation)
