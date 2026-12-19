@@ -323,7 +323,7 @@ def _tup(v):
 def build_jax_model(network, config):
     """Construct the JAX module for a golden-file `config` (JAX argument names)."""
     import jax.numpy as jnp
-    from robustnn import linear_ren, r2dn_jax, ren_jax
+    from robustnn import r2dn_jax, ren_jax
     from robustnn.bilipnet_jax import BiLipNet
     from robustnn.dyn_orthogonal_jax import DynUnitary
     from robustnn.lbdn_jax import LBDN
@@ -357,9 +357,6 @@ def build_jax_model(network, config):
         "lipschitz_ren": ren_jax.LipschitzREN,
         "general_ren": ren_jax.GeneralREN,
         "bilipschitz_ren": ren_jax.BiLipschitzREN,
-        "contracting_linear_ren": linear_ren.ContractingLinREN,
-        "lipschitz_linear_ren": linear_ren.LipschitzLinREN,
-        "general_linear_ren": linear_ren.GeneralLinREN,
         "r2dn": r2dn_jax.ContractingR2DN,
         "ren_composition": CompositionREN,
     }[network]
