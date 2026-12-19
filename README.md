@@ -1,8 +1,9 @@
 # Robust Neural Networks
 
-This repository contains a collection of robust neural network architectures. All networks are implemented in Python with PyTorch and/or JAX.
+> [!WARNING]
+> This repository is currently under active development. We expect to release a stable version in **January 2027**, including up-to-date model implementations, unit tests, documentation, and examples. Until this release, the package API and model implementations are likely to change. If you have any questions in the mean time, please feel free to contact nicholas.barbara@epfl.ch.
 
-Implemented network architectures currently include:
+This repository contains a collection of robust neural network architectures. All networks are implemented in Python with PyTorch and/or JAX. Implemented network architectures currently include:
 
 - Lipschitz-bounded Sandwich MLPs from [Wang & Manchester (ICML 2023)](https://proceedings.mlr.press/v202/wang23v.html). Tutorial: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/acfr/RobustNeuralNetworks/blob/main/examples/sandwich_mnist.ipynb)
 
@@ -11,9 +12,6 @@ Implemented network architectures currently include:
 - Monotone, Bi-Lipschitz (BiLipNet), and Polyak-Lojasiewicz networks (PLNet) from [Wang, Dvijotham, & Manchester (ICML 2024)](https://proceedings.mlr.press/v235/wang24p.html).
 
 - Robust Recurrent Deep Networks (R2DNs) from [Barbara, Wang, & Manchester (CDC 2026)](https://arxiv.org/abs/2504.01250).
-
-> [!WARNING]
-> This repository is currently under active development. We expect to release a stable version in **January 2027**, including up-to-date model implementations, unit tests, documentation, and examples. Until this release, the package API and model implementations are likely to change. If you have any questions in the mean time, please feel free to contact nicholas.barbara@epfl.ch.
 
 ## Installation for Development
 
